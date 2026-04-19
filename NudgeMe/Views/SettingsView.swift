@@ -29,6 +29,15 @@ struct SettingsView: View {
                     .font(.caption)
                 }
 
+                Section("SMS Auto-Sync") {
+                    Label("Bills & due dates read from SMS", systemImage: "message.fill")
+                    Label("Delivery trackings extracted automatically", systemImage: "shippingbox.fill")
+                    Label("Runs via iOS Shortcuts automation", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                    Text("See the SMS sync card on the home screen for full setup instructions.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Notifications") {
                     Label("Due-day alerts at 9:00 AM", systemImage: "bell.fill")
                     Label("1-day-before alerts at 9:00 AM", systemImage: "bell.badge.fill")

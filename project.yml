@@ -26,8 +26,6 @@ targets:
       - path: NudgeMe
         excludes:
           - "**/*.md"
-    resources:
-      - NudgeMe/Resources/Info.plist
     info:
       path: NudgeMe/Resources/Info.plist
       properties:
@@ -37,6 +35,10 @@ targets:
         NSUserNotificationsUsageDescription: >
           NudgeMe sends reminders the day before and on the day your bills,
           EMIs, insurance, and other payments are due.
+    entitlements:
+      path: NudgeMe/NudgeMe.entitlements
+      properties:
+        com.apple.security.application-groups: []
     settings:
       base:
         INFOPLIST_FILE: NudgeMe/Resources/Info.plist
