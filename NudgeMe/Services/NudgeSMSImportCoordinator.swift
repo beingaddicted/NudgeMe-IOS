@@ -6,49 +6,51 @@ struct SMSImportResult {
     var deliveriesAdded: Int = 0
     var deliveriesUpdated: Int = 0
     var skipped: Int = 0
-    var failed: Int = 0
 
     var totalAdded: Int { dueItemsAdded + deliveriesAdded }
 }
 
 enum NudgeSMSImportCoordinator {
+
+    /// Primary entry point — called by the App Intent with each SMS body as a separate string.
+    /// No joining or splitting needed: Shortcuts already delivers one element per message.
     @MainActor
-    static func importCombinedText(_ text: String) throws -> SMSImportResult {
+    static func importMessages(_ bodies: [String]) throws -> SMSImportResult {
         let container = try ModelContainer(for: DueItem.self, DeliveryItem.self)
-        let ctx = container.mainContext
-        return try importCombinedText(text, context: ctx)
+        return try processMessages(bodies, context: container.mainContext)
     }
 
+    /// Convenience overload for in-app manual import (e.g. paste combined text).
     @MainActor
     static func importCombinedText(_ text: String, context: ModelContext) throws -> SMSImportResult {
-        let messages = BankSMSChunker.splitCombinedText(text)
+        let bodies = BankSMSChunker.splitCombinedText(text)
+        return try processMessages(bodies, context: context)
+    }
+
+    // MARK: - Core processing
+
+    @MainActor
+    private static func processMessages(_ bodies: [String], context: ModelContext) throws -> SMSImportResult {
+        let existingDue        = try context.fetch(FetchDescriptor<DueItem>())
+        let existingDeliveries = try context.fetch(FetchDescriptor<DeliveryItem>())
         var result = SMSImportResult()
 
-        let existingDue       = try context.fetch(FetchDescriptor<DueItem>())
-        let existingDeliveries = try context.fetch(FetchDescriptor<DeliveryItem>())
-
-        for body in messages {
-            guard let parsed = NudgeSMSParser.parse(body) else {
-                result.failed += 1
-                continue
-            }
+        for body in bodies where !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let parsed = NudgeSMSParser.parse(body) else { continue }
 
             switch parsed.content {
             case let .dueItem(category, title, amount, dueDate, notes):
-                if isDuplicateDueItem(category: category, dueDate: dueDate, amount: amount, existing: existingDue) {
-                    result.skipped += 1
-                    continue
-                }
+                guard !isDuplicateDueItem(category: category, dueDate: dueDate, amount: amount, existing: existingDue)
+                else { result.skipped += 1; continue }
+
                 let item = DueItem(title: title, category: category, dueDate: dueDate, amount: amount, notes: notes)
                 context.insert(item)
                 NotificationService.shared.schedule(for: item)
                 result.dueItemsAdded += 1
 
             case let .delivery(title, trackingNumber, carrier, notes):
-                if let existing = existingDeliveries.first(where: {
-                    $0.trackingNumber.uppercased() == trackingNumber.uppercased()
-                }) {
-                    // Delivery already tracked — update carrier if we learned it
+                let upperTN = trackingNumber.uppercased()
+                if let existing = existingDeliveries.first(where: { $0.trackingNumber == upperTN }) {
                     if existing.carrier.isEmpty && !carrier.isEmpty {
                         existing.carrier = carrier
                         result.deliveriesUpdated += 1
@@ -57,13 +59,9 @@ enum NudgeSMSImportCoordinator {
                     }
                     continue
                 }
-                let delivery = DeliveryItem(
-                    title: title,
-                    trackingNumber: trackingNumber.uppercased(),
-                    carrier: carrier,
-                    notes: notes
-                )
-                context.insert(delivery)
+                context.insert(DeliveryItem(
+                    title: title, trackingNumber: upperTN, carrier: carrier, notes: notes
+                ))
                 result.deliveriesAdded += 1
             }
         }
@@ -72,9 +70,8 @@ enum NudgeSMSImportCoordinator {
             try context.save()
         }
 
-        // Persist summary for home screen badge
         let ud = UserDefaults.standard
-        ud.set(Date(), forKey: "nudge_lastSyncDate")
+        ud.set(Date(),                  forKey: "nudge_lastSyncDate")
         ud.set(result.dueItemsAdded,    forKey: "nudge_lastDueAdded")
         ud.set(result.deliveriesAdded,  forKey: "nudge_lastDeliveryAdded")
         ud.set(result.skipped,          forKey: "nudge_lastSkipped")
@@ -82,22 +79,14 @@ enum NudgeSMSImportCoordinator {
         return result
     }
 
-    // Two items are duplicates when they share category + date (within ±1 day) + similar amount
     private static func isDuplicateDueItem(
-        category: DueCategory,
-        dueDate: Date,
-        amount: Double,
-        existing: [DueItem]
+        category: DueCategory, dueDate: Date, amount: Double, existing: [DueItem]
     ) -> Bool {
-        let cal = Calendar.current
-        return existing.contains { item in
+        existing.contains { item in
             guard item.category == category else { return false }
-            let dayDiff = abs(cal.dateComponents([.day], from: item.dueDate, to: dueDate).day ?? 999)
+            let dayDiff = abs(Calendar.current.dateComponents([.day], from: item.dueDate, to: dueDate).day ?? 999)
             guard dayDiff <= 1 else { return false }
-            if amount > 0 && item.amount > 0 {
-                return abs(item.amount - amount) < 1.0
-            }
-            return true
+            return (amount > 0 && item.amount > 0) ? abs(item.amount - amount) < 1 : true
         }
     }
 }

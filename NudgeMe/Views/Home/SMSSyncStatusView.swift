@@ -1,16 +1,13 @@
 import SwiftUI
 
-/// Shows last SMS sync result + instructions to set up the Shortcut.
 struct SMSSyncStatusView: View {
-    @State private var lastSync: Date?       = UserDefaults.standard.object(forKey: "nudge_lastSyncDate") as? Date
-    @State private var dueAdded: Int         = UserDefaults.standard.integer(forKey: "nudge_lastDueAdded")
-    @State private var deliveryAdded: Int    = UserDefaults.standard.integer(forKey: "nudge_lastDeliveryAdded")
-    @State private var showSetupSheet        = false
-
-    private var hasSynced: Bool { lastSync != nil }
+    @State private var lastSync: Date?    = UserDefaults.standard.object(forKey: "nudge_lastSyncDate") as? Date
+    @State private var dueAdded: Int      = UserDefaults.standard.integer(forKey: "nudge_lastDueAdded")
+    @State private var deliveryAdded: Int = UserDefaults.standard.integer(forKey: "nudge_lastDeliveryAdded")
+    @State private var showSetup          = false
 
     var body: some View {
-        Button { showSetupSheet = true } label {
+        Button { showSetup = true } label: {
             HStack(spacing: 12) {
                 Image(systemName: hasSynced ? "checkmark.circle.fill" : "message.badge.filled.fill")
                     .font(.title3)
@@ -20,13 +17,13 @@ struct SMSSyncStatusView: View {
                     if let last = lastSync {
                         Text("SMS synced \(last, style: .relative) ago")
                             .font(.subheadline.bold())
-                        Text("\(dueAdded) due item\(dueAdded == 1 ? "" : "s") · \(deliveryAdded) delivery tracking\(deliveryAdded == 1 ? "" : "s") added last run")
+                        Text(summaryLine)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         Text("Set up SMS Auto-Sync")
                             .font(.subheadline.bold())
-                        Text("Tap to see Shortcut setup instructions")
+                        Text("2 steps in Shortcuts — tap to see how")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -40,23 +37,28 @@ struct SMSSyncStatusView: View {
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $showSetupSheet) {
-            SMSShortcutSetupView()
-        }
-        .onAppear { refreshFromDefaults() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            refreshFromDefaults()
-        }
+        .sheet(isPresented: $showSetup) { SMSShortcutSetupView() }
+        .onAppear { refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in refresh() }
     }
 
-    private func refreshFromDefaults() {
-        lastSync        = UserDefaults.standard.object(forKey: "nudge_lastSyncDate") as? Date
-        dueAdded        = UserDefaults.standard.integer(forKey: "nudge_lastDueAdded")
-        deliveryAdded   = UserDefaults.standard.integer(forKey: "nudge_lastDeliveryAdded")
+    private var hasSynced: Bool { lastSync != nil }
+    private var summaryLine: String {
+        if dueAdded == 0 && deliveryAdded == 0 { return "Nothing new last run" }
+        var parts: [String] = []
+        if dueAdded      > 0 { parts.append("\(dueAdded) due item\(dueAdded == 1 ? "" : "s")") }
+        if deliveryAdded > 0 { parts.append("\(deliveryAdded) delivery\(deliveryAdded == 1 ? "" : " trackings")") }
+        return parts.joined(separator: " · ") + " added"
+    }
+
+    private func refresh() {
+        lastSync      = UserDefaults.standard.object(forKey: "nudge_lastSyncDate") as? Date
+        dueAdded      = UserDefaults.standard.integer(forKey: "nudge_lastDueAdded")
+        deliveryAdded = UserDefaults.standard.integer(forKey: "nudge_lastDeliveryAdded")
     }
 }
 
-// MARK: - Setup instructions sheet
+// MARK: - Setup sheet
 
 struct SMSShortcutSetupView: View {
     @Environment(\.dismiss) private var dismiss
@@ -64,44 +66,62 @@ struct SMSShortcutSetupView: View {
     var body: some View {
         NavigationStack {
             List {
+                // Hero
                 Section {
-                    Label("How SMS Auto-Sync Works", systemImage: "info.circle.fill")
-                        .font(.headline)
-                        .listRowBackground(Color.clear)
+                    VStack(spacing: 10) {
+                        Image(systemName: "2.circle.fill")
+                            .font(.system(size: 48))
+                            .foregroundStyle(.blue)
+                        Text("2 steps in Shortcuts")
+                            .font(.title2.bold())
+                        Text("That's all. NudgeMe does the rest.")
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .listRowBackground(Color.clear)
                 }
 
-                Section("Step 1 — Create the Shortcut") {
-                    step(n: 1, text: "Open the **Shortcuts** app on your iPhone")
-                    step(n: 2, text: "Tap **＋** to create a new Shortcut")
-                    step(n: 3, text: "Add action: **Find Messages** — filter where message contains any of:\n`bill`, `EMI`, `premium`, `due`, `shipped`, `dispatched`, `AWB`, `interview`, `tracking`")
-                    step(n: 4, text: "Add action: **Repeat with each item** from the message list")
-                    step(n: 5, text: "Inside the repeat: **Get Text from Message** → **Combine Text** (separator = `===SMS===`)")
-                    step(n: 6, text: "Add action: **Sync NudgeMe from SMS** → pass the combined text as input")
+                // The shortcut steps
+                Section("Create the Shortcut") {
+                    ShortcutStepRow(
+                        number: 1,
+                        icon: "message.fill",
+                        color: .green,
+                        title: "Find Messages",
+                        detail: "Add the built-in \"Find Messages\" action. You can optionally set a date filter like \"received after 90 days ago\" to limit results."
+                    )
+                    ShortcutStepRow(
+                        number: 2,
+                        icon: "app.badge.fill",
+                        color: .blue,
+                        title: "Sync NudgeMe from SMS",
+                        detail: "Add the \"Sync NudgeMe from SMS\" action. Set its \"Message Bodies\" input to the Messages from Step 1 → choose \"Message Body\". Done."
+                    )
                 }
 
-                Section("Step 2 — Run it Now") {
-                    step(n: 7, text: "Run the Shortcut once manually — it reads all matching SMS")
-                }
-
-                Section("Step 3 — Automate Daily") {
-                    step(n: 8, text: "Shortcuts → **Automation** → **＋** → **Time of Day**")
-                    step(n: 9, text: "Set time to **11:00 PM · Daily**")
-                    step(n: 10, text: "Run the same Shortcut · turn off \"Ask Before Running\"")
-                    Text("NudgeMe will receive new bills, EMIs, insurance renewals, interview dates, and delivery trackings automatically every night.")
+                // Automate
+                Section("Automate (set and forget)") {
+                    Label("Shortcuts → Automation → ＋ → Time of Day", systemImage: "clock.fill")
+                    Label("Set time: 11:00 PM · Daily", systemImage: "calendar.badge.clock")
+                    Label("Run the shortcut · turn off Ask Before Running", systemImage: "bell.slash.fill")
+                    Text("NudgeMe quietly updates in the background every night. Open the app any time to see what's new.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("What gets detected") {
-                    Label("Electricity, phone & broadband bills", systemImage: "bolt.fill")
-                    Label("EMIs and loan auto-debits", systemImage: "banknote.fill")
-                    Label("Insurance premium due dates", systemImage: "shield.fill")
-                    Label("School / college fees", systemImage: "graduationcap.fill")
-                    Label("Interview schedule confirmations", systemImage: "person.fill.checkmark")
-                    Label("Package dispatch & tracking numbers", systemImage: "shippingbox.fill")
+                // What gets detected
+                Section("What NudgeMe detects automatically") {
+                    detectedRow("bolt.fill",              .yellow,  "Electricity bills")
+                    detectedRow("phone.fill",             .blue,    "Phone & broadband bills")
+                    detectedRow("banknote.fill",          .green,   "EMI / loan auto-debits")
+                    detectedRow("shield.fill",            .orange,  "Insurance premium due dates")
+                    detectedRow("graduationcap.fill",     .purple,  "School / college fees")
+                    detectedRow("person.fill.checkmark",  .pink,    "Interview confirmations")
+                    detectedRow("shippingbox.fill",       .teal,    "Package dispatch & tracking numbers")
                 }
             }
-            .navigationTitle("SMS Auto-Sync Setup")
+            .navigationTitle("SMS Auto-Sync")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -111,17 +131,32 @@ struct SMSShortcutSetupView: View {
         }
     }
 
-    private func step(n: Int, text: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(n)")
-                .font(.caption.bold())
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(Color.accentColor, in: Circle())
-            Text(text)
-                .font(.subheadline)
-            Spacer()
+    private func detectedRow(_ icon: String, _ color: Color, _ label: String) -> some View {
+        Label(label, systemImage: icon).foregroundStyle(color)
+    }
+}
+
+private struct ShortcutStepRow: View {
+    let number: Int
+    let icon: String
+    let color: Color
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ZStack {
+                Circle().fill(color.opacity(0.15)).frame(width: 40, height: 40)
+                Image(systemName: icon).foregroundStyle(color)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("Step \(number)").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text(title).font(.subheadline.bold())
+                }
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
     }
 }
