@@ -1,0 +1,52 @@
+## Xcode
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
+*.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings
+DerivedData/
+*.xccheckout
+*.moved-aside
+*.pbxuser
+*.perspectivev3
+*.mode1v3
+*.mode2v3
+*.xcuserstate
+timeline.xctimeline
+playground.xcworkspace
+
+## Build
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+## Swift Package Manager
+.build/
+.swiftpm/
+
+## CocoaPods (not used, but just in case)
+Pods/
+Podfile.lock
+
+## Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+## OS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+Thumbs.db
+
+## IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+## Secrets — never commit API keys
+*.env
+Secrets.swift
